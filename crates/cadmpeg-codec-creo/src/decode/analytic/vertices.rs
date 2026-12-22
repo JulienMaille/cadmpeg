@@ -31,6 +31,7 @@ use super::planes::{solve_carriers_with_diagnostics, CarrierSolveDiagnostics};
 use crate::vecmath::dot;
 
 const EPS_AGREE: f64 = 1.0e-9;
+const EPS_CURVE_SAMPLE: f64 = 1.0e-7;
 const EPS_STORED_SAMPLE: f64 = 1.0e-5;
 const EPS_NEAR_ZERO: f64 = 1.0e-12;
 const CARRIER_VERTEX_SAMPLE_LIMIT: usize = 8;
@@ -81,6 +82,10 @@ pub(in crate::decode) fn finite_model_point(point: [f64; 3]) -> Option<FinitePoi
 /// Whether two points agree within a tolerance relative to their largest
 /// coordinate. Both points are finite, so the tolerance is finite.
 pub(in crate::decode) fn model_points_agree(first: FinitePoint3, second: FinitePoint3) -> bool {
+    model_points_agree_within(first, second, EPS_AGREE)
+}
+
+fn model_points_agree_within(first: FinitePoint3, second: FinitePoint3, tolerance: f64) -> bool {
     let [first, second] = [first, second].map(|point| <[f64; 3]>::from(point.get()));
     let scale = first
         .into_iter()
@@ -90,7 +95,7 @@ pub(in crate::decode) fn model_points_agree(first: FinitePoint3, second: FiniteP
     first
         .into_iter()
         .zip(second)
-        .all(|(first, second)| (first - second).abs() <= EPS_AGREE * scale)
+        .all(|(first, second)| (first - second).abs() <= tolerance * scale)
 }
 
 fn pcurve_candidate_agrees_with_fixed_points(
@@ -682,7 +687,9 @@ pub(in crate::decode) fn solve_topological_vertices(
         if let Some(existing) = fixed_points.get(&vertex).copied() {
             if !finite_model_point(existing)
                 .zip(finite_model_point(point))
-                .is_some_and(|(existing, point)| model_points_agree(existing, point))
+                .is_some_and(|(existing, point)| {
+                    model_points_agree_within(existing, point, EPS_CURVE_SAMPLE)
+                })
             {
                 diagnostics.pcurve_fixed_endpoint_conflicts += 1;
             }
